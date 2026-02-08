@@ -1,0 +1,119 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Cosmic Touch Explorer</title>
+    <style>
+        body { margin: 0; background: #000; overflow: hidden; color: #fff; font-family: sans-serif; touch-action: none; }
+        canvas { display: block; }
+        #ui { position: absolute; top: 15px; left: 15px; pointer-events: none; }
+        .hint { font-size: 12px; color: #aaa; }
+    </style>
+</head>
+<body>
+    <div id="ui">
+        <div style="font-size: 20px; font-weight: bold;">探査スコア: <span id="score">0</span></div>
+        <div class="hint">左側タップ：旋回 / 右側タップ：加速</div>
+        <div id="msg" style="color: #0af; margin-top: 5px;">信号受信中...</div>
+    </div>
+    <canvas id="gameCanvas"></canvas>
+
+<script>
+const canvas = document.getElementById('gameCanvas');
+const ctx = canvas.getContext('2d');
+canvas.width = window.innerWidth;
+canvas.height = window.innerHeight;
+
+let score = 0;
+let ship = { x: canvas.width/2, y: canvas.height/2, angle: -Math.PI/2, vx: 0, vy: 0, thrust: 0.15 };
+let star = { x: Math.random() * canvas.width, y: Math.random() * canvas.height };
+let touches = {};
+
+// タッチイベント処理
+window.addEventListener('touchstart', (e) => {
+    for (let t of e.changedTouches) touches[t.identifier] = { x: t.clientX, y: t.clientY };
+});
+window.addEventListener('touchend', (e) => {
+    for (let t of e.changedTouches) delete touches[t.identifier];
+});
+window.addEventListener('touchmove', (e) => {
+    for (let t of e.changedTouches) touches[t.identifier] = { x: t.clientX, y: t.clientY };
+});
+
+function update() {
+    // タッチ入力による操作
+    let isLeft = false; let isRight = false;
+    for (let id in touches) {
+        if (touches[id].x < canvas.width / 2) isLeft = true; // 画面左
+        else isRight = true; // 画面右
+    }
+
+    if (isLeft) ship.angle += 0.08; // 旋回
+    if (isRight) { // 加速
+        ship.vx += Math.cos(ship.angle) * ship.thrust;
+        ship.vy += Math.sin(ship.angle) * ship.thrust;
+    }
+
+    // 物理移動と慣性
+    ship.x += ship.vx; ship.y += ship.vy;
+    ship.vx *= 0.98; ship.vy *= 0.98;
+
+    // 画面端ループ
+    if (ship.x < 0) ship.x = canvas.width; if (ship.x > canvas.width) ship.x = 0;
+    if (ship.y < 0) ship.y = canvas.height; if (ship.y > canvas.height) ship.y = 0;
+
+    // 星との当たり判定
+    const dist = Math.sqrt((ship.x-star.x)**2 + (ship.y-star.y)**2);
+    if (dist < 40) {
+        score++;
+        document.getElementById('score').innerText = score;
+        star = { x: Math.random() * canvas.width, y: Math.random() * canvas.height };
+        document.getElementById('msg').innerText = "★ 未知の惑星を発見！";
+        setTimeout(() => { document.getElementById('msg').innerText = "次の信号を追え..."; }, 2000);
+    }
+}
+
+function draw() {
+    ctx.fillStyle = '#000814';
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+    // 背景の星
+    ctx.fillStyle = '#ffffff33';
+    for(let i=0; i<30; i++) ctx.fillRect((i*137)%canvas.width, (i*199)%canvas.height, 2, 2);
+
+    // ターゲットの星
+    ctx.beginPath();
+    ctx.arc(star.x, star.y, 8, 0, Math.PI*2);
+    ctx.fillStyle = '#ffcc00';
+    ctx.shadowBlur = 20; ctx.shadowColor = '#ffaa00';
+    ctx.fill();
+    ctx.shadowBlur = 0;
+
+    // 自機
+    ctx.save();
+    ctx.translate(ship.x, ship.y);
+    ctx.rotate(ship.angle);
+    ctx.strokeStyle = '#00ffcc';
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.moveTo(20, 0); ctx.lineTo(-12, -12); ctx.lineTo(-12, 12); ctx.closePath();
+    ctx.stroke();
+    // ブーストの火花
+    let isRight = Object.values(touches).some(t => t.x >= canvas.width/2);
+    if (isRight) {
+        ctx.strokeStyle = '#ff3300';
+        ctx.beginPath(); ctx.moveTo(-15, 0); ctx.lineTo(-25, 0); ctx.stroke();
+    }
+    ctx.restore();
+}
+
+function loop() {
+    update();
+    draw();
+    requestAnimationFrame(loop);
+}
+loop();
+</script>
+</body>
+</html>
